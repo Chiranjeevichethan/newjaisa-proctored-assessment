@@ -31,12 +31,21 @@ interface QuestionVersionRow {
   readonly title: string;
   readonly description: string;
   readonly difficulty: string;
+  readonly topic: string;
+  readonly input_format: string;
+  readonly output_format: string;
+  readonly sql_schema: string;
+  readonly sql_sample_data: string;
   readonly constraints: string;
   readonly time_limit_seconds: number;
   readonly languages: string;
   readonly starter_code: string;
   readonly created_at: string;
 }
+
+export type DeleteQuestionResult =
+  | { readonly deleted: true }
+  | { readonly deleted: false; readonly reason: 'not_found' | 'assigned' };
 
 export interface ReviewerQuestionDetail {
   readonly summary: QuestionSummary;
@@ -61,6 +70,11 @@ export interface QuestionRepository {
     published: boolean,
     now?: string
   ): ReviewerQuestionDetail | null;
+  assignToAssessment(
+    questionId: string,
+    now?: string
+  ): ReviewerQuestionDetail | null;
+  delete(questionId: string): DeleteQuestionResult;
   /** The current version of the newest published question, if any. */
   findAssignableQuestion(): CandidateQuestion | null;
   findQuestionForSession(sessionId: string): CandidateQuestion | null;
@@ -119,6 +133,11 @@ function toVersionContent(row: QuestionVersionRow): QuestionVersionContent {
     title: row.title,
     description: row.description,
     difficulty: row.difficulty as QuestionDifficulty,
+    topic: row.topic ?? '',
+    inputFormat: row.input_format ?? '',
+    outputFormat: row.output_format ?? '',
+    sqlSchema: row.sql_schema ?? '',
+    sqlSampleData: row.sql_sample_data ?? '',
     constraints: parseStringArray(row.constraints),
     timeLimitSeconds: row.time_limit_seconds,
     languages: parseLanguages(row.languages),
@@ -138,9 +157,11 @@ export function createQuestionRepository(
   const insertVersion = database.prepare(`
     INSERT INTO question_versions (
       id, question_id, version_number, title, description, difficulty,
+      topic, input_format, output_format, sql_schema, sql_sample_data,
       constraints, time_limit_seconds, languages, starter_code, created_at
     ) VALUES (
       @id, @questionId, @versionNumber, @title, @description, @difficulty,
+      @topic, @inputFormat, @outputFormat, @sqlSchema, @sqlSampleData,
       @constraints, @timeLimitSeconds, @languages, @starterCode, @now
     )
   `);
@@ -150,6 +171,11 @@ export function createQuestionRepository(
     SET title = @title,
         description = @description,
         difficulty = @difficulty,
+        topic = @topic,
+        input_format = @inputFormat,
+        output_format = @outputFormat,
+        sql_schema = @sqlSchema,
+        sql_sample_data = @sqlSampleData,
         constraints = @constraints,
         time_limit_seconds = @timeLimitSeconds,
         languages = @languages,
@@ -181,6 +207,7 @@ export function createQuestionRepository(
 
   const selectVersion = database.prepare(`
     SELECT id, question_id, version_number, title, description, difficulty,
+           topic, input_format, output_format, sql_schema, sql_sample_data,
            constraints, time_limit_seconds, languages, starter_code, created_at
     FROM question_versions
     WHERE id = ?
@@ -293,6 +320,7 @@ export function createQuestionRepository(
       versionNumber: version.version_number,
       title: version.title,
       difficulty: version.difficulty as QuestionDifficulty,
+      topic: version.topic ?? '',
       languages: parseLanguages(version.languages),
       exampleCount: readExamples(version.id).length,
       hiddenTestCount: readTestCases(version.id).length,
@@ -355,6 +383,11 @@ export function createQuestionRepository(
       title: input.title,
       description: input.description,
       difficulty: input.difficulty,
+      topic: input.topic ?? '',
+      inputFormat: input.inputFormat ?? '',
+      outputFormat: input.outputFormat ?? '',
+      sqlSchema: input.sqlSchema ?? '',
+      sqlSampleData: input.sqlSampleData ?? '',
       constraints: JSON.stringify(input.constraints),
       timeLimitSeconds: input.timeLimitSeconds,
       languages: JSON.stringify(input.languages),
@@ -376,6 +409,11 @@ export function createQuestionRepository(
       title: input.title,
       description: input.description,
       difficulty: input.difficulty,
+      topic: input.topic ?? '',
+      inputFormat: input.inputFormat ?? '',
+      outputFormat: input.outputFormat ?? '',
+      sqlSchema: input.sqlSchema ?? '',
+      sqlSampleData: input.sqlSampleData ?? '',
       constraints: JSON.stringify(input.constraints),
       timeLimitSeconds: input.timeLimitSeconds,
       languages: JSON.stringify(input.languages),
@@ -496,6 +534,44 @@ export function createQuestionRepository(
       updateStatus.run({ questionId, status, now });
 
       return loadDetail(questionId);
+    },
+
+    assignToAssessment(questionId, now = new Date().toISOString()) {
+      const row = selectQuestion.get(questionId) as QuestionRow | undefined;
+
+      if (row === undefined) {
+        return null;
+      }
+
+      updateStatus.run({ questionId, status: 'published', now });
+
+      return loadDetail(questionId);
+    },
+
+    delete(questionId) {
+      const row = selectQuestion.get(questionId) as QuestionRow | undefined;
+
+      if (row === undefined) {
+        return { deleted: false, reason: 'not_found' };
+      }
+
+      const assignedCount = (
+        database
+          .prepare(
+            `SELECT COUNT(*) AS total
+             FROM sessions s
+             INNER JOIN question_versions qv ON qv.id = s.question_version_id
+             WHERE qv.question_id = ?`
+          )
+          .get(questionId) as { total: number }
+      ).total;
+
+      if (assignedCount > 0) {
+        return { deleted: false, reason: 'assigned' };
+      }
+
+      database.prepare('DELETE FROM questions WHERE id = ?').run(questionId);
+      return { deleted: true };
     },
 
     findAssignableQuestion() {

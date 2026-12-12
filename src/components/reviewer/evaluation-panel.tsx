@@ -4,7 +4,7 @@ import {
   type EvaluationCaseStatus,
   type EvaluationVerdict,
 } from '@/domain/questions';
-import { formatUtcDateTime } from '@/lib/reviewer/format';
+import { formatIstDateTime } from '@/lib/reviewer/format';
 
 const VERDICT_LABELS: Record<EvaluationVerdict, string> = {
   passed: 'All hidden tests passed',
@@ -130,7 +130,7 @@ export function EvaluationPanel({
           )}
 
           <p className="text-[11px] text-slate-400">
-            Evaluated {formatUtcDateTime(evaluation.createdAt)}. Hidden test
+            Evaluated {formatIstDateTime(evaluation.createdAt)}. Hidden test
             inputs and expected outputs are never shown here.
           </p>
         </div>

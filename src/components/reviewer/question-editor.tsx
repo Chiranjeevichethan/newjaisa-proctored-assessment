@@ -47,6 +47,13 @@ export function QuestionEditor({ initial }: QuestionEditorProps) {
   const [difficulty, setDifficulty] = useState<QuestionDifficulty>(
     version?.difficulty ?? 'medium'
   );
+  const [topic, setTopic] = useState(version?.topic ?? '');
+  const [inputFormat, setInputFormat] = useState(version?.inputFormat ?? '');
+  const [outputFormat, setOutputFormat] = useState(version?.outputFormat ?? '');
+  const [sqlSchema, setSqlSchema] = useState(version?.sqlSchema ?? '');
+  const [sqlSampleData, setSqlSampleData] = useState(
+    version?.sqlSampleData ?? ''
+  );
   const [constraints, setConstraints] = useState(
     version?.constraints.join('\n') ?? ''
   );
@@ -82,6 +89,8 @@ export function QuestionEditor({ initial }: QuestionEditorProps) {
   );
   const [isSaving, setIsSaving] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
@@ -136,6 +145,11 @@ export function QuestionEditor({ initial }: QuestionEditorProps) {
       title: title.trim(),
       description: description.trim(),
       difficulty,
+      topic: topic.trim(),
+      inputFormat: inputFormat.trim(),
+      outputFormat: outputFormat.trim(),
+      sqlSchema: sqlSchema.trim(),
+      sqlSampleData: sqlSampleData.trim(),
       constraints: constraintList,
       timeLimitSeconds: Math.round(timeLimitMinutes * 60),
       languages,
@@ -258,6 +272,38 @@ export function QuestionEditor({ initial }: QuestionEditorProps) {
     }
   }
 
+  async function handleDelete(): Promise<void> {
+    if (questionId === null || isDeleting) {
+      return;
+    }
+
+    setIsDeleting(true);
+    setMessage(null);
+    setError(null);
+
+    try {
+      const response = await fetch(`/api/reviewer/questions/${questionId}`, {
+        method: 'DELETE',
+      });
+      const body = (await response.json().catch(() => null)) as {
+        message?: string;
+      } | null;
+
+      if (!response.ok) {
+        setError(body?.message ?? 'The question could not be deleted.');
+        setConfirmDelete(false);
+        return;
+      }
+
+      router.push('/reviewer/questions');
+      router.refresh();
+    } catch {
+      setError('Network problem. The question was not deleted.');
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -304,7 +350,36 @@ export function QuestionEditor({ initial }: QuestionEditorProps) {
                 ? 'Saving…'
                 : status === 'published'
                   ? 'Unpublish'
-                  : 'Publish'}
+                  : 'Publish & Assign'}
+            </button>
+          )}
+          {questionId === null ? null : confirmDelete ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleDelete()}
+                disabled={isDeleting}
+                data-testid="confirm-delete-question"
+                className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60"
+              >
+                {isDeleting ? 'Deleting…' : 'Confirm delete'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              data-testid="delete-question"
+              className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100"
+            >
+              Delete
             </button>
           )}
           <button
@@ -372,7 +447,23 @@ export function QuestionEditor({ initial }: QuestionEditorProps) {
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="question-topic"
+                  className="text-sm font-medium text-slate-700"
+                >
+                  Topic
+                </label>
+                <input
+                  id="question-topic"
+                  data-testid="question-topic"
+                  placeholder="e.g. Arrays, SQL Joins"
+                  value={topic}
+                  onChange={(event) => setTopic(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-400"
+                />
+              </div>
               <div>
                 <label
                   htmlFor="question-difficulty"
@@ -411,6 +502,43 @@ export function QuestionEditor({ initial }: QuestionEditorProps) {
                   onChange={(event) =>
                     setTimeLimitMinutes(Number(event.target.value))
                   }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-400"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="question-input-format"
+                  className="text-sm font-medium text-slate-700"
+                >
+                  Input format (optional)
+                </label>
+                <textarea
+                  id="question-input-format"
+                  data-testid="question-input-format"
+                  placeholder="Describe input structure or stdin format"
+                  value={inputFormat}
+                  onChange={(event) => setInputFormat(event.target.value)}
+                  rows={2}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-400"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="question-output-format"
+                  className="text-sm font-medium text-slate-700"
+                >
+                  Output format (optional)
+                </label>
+                <textarea
+                  id="question-output-format"
+                  data-testid="question-output-format"
+                  placeholder="Describe expected output or result columns"
+                  value={outputFormat}
+                  onChange={(event) => setOutputFormat(event.target.value)}
+                  rows={2}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-400"
                 />
               </div>
@@ -485,11 +613,70 @@ export function QuestionEditor({ initial }: QuestionEditorProps) {
             </details>
           </section>
 
+          {languages.includes('sql') ? (
+            <section
+              data-testid="sql-question-settings"
+              className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6"
+            >
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  SQL Schema &amp; Sample Dataset
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Candidates see this schema and sample dataset. Queries run
+                  against an isolated in-memory SQLite database. For SQL test
+                  cases below, put optional per-test seed INSERT statements in
+                  Input and JSON rows (or pipe-separated table) in Expected
+                  output.
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor="sql-schema"
+                  className="text-sm font-medium text-slate-700"
+                >
+                  Table definitions (DDL)
+                </label>
+                <textarea
+                  id="sql-schema"
+                  data-testid="sql-schema"
+                  placeholder="CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, department TEXT, salary INTEGER);"
+                  value={sqlSchema}
+                  onChange={(event) => setSqlSchema(event.target.value)}
+                  rows={4}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-indigo-400"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="sql-sample-data"
+                  className="text-sm font-medium text-slate-700"
+                >
+                  Sample dataset (INSERT statements)
+                </label>
+                <textarea
+                  id="sql-sample-data"
+                  data-testid="sql-sample-data"
+                  placeholder="INSERT INTO employees VALUES (1, 'Asha', 'Engineering', 90000);"
+                  value={sqlSampleData}
+                  onChange={(event) => setSqlSampleData(event.target.value)}
+                  rows={4}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-indigo-400"
+                />
+              </div>
+            </section>
+          ) : null}
+
           <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">
-                Sample examples (visible)
-              </h2>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Public / sample test cases ({examples.length})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Visible to candidates alongside the problem statement.
+                </p>
+              </div>
               <button
                 type="button"
                 data-testid="add-example"
@@ -552,7 +739,7 @@ export function QuestionEditor({ initial }: QuestionEditorProps) {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Hidden test cases
+                  Hidden test cases ({testCases.length})
                 </h2>
                 <p className="text-xs text-slate-500">
                   Reviewers see results only. Candidates never receive the input

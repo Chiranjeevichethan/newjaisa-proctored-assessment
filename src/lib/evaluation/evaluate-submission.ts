@@ -9,6 +9,8 @@ import {
 } from '@/lib/judge0/client';
 import { getJudge0LanguageId } from '@/lib/judge0/languages';
 import type { Judge0Client } from '@/lib/judge0/types';
+import { compareSqlResults } from '@/lib/sql/compare';
+import { executeIsolatedSql } from '@/lib/sql/executor';
 import { evaluateCode } from './evaluate';
 
 export interface EvaluateStoredSubmissionInput {
@@ -103,6 +105,65 @@ export async function evaluateStoredSubmission(
       'The submitted language is not offered by this question.',
       now
     );
+  }
+
+  if (submission.language === 'sql') {
+    const cases = question.hiddenTestCases.map((testCase) => {
+      const outcome = executeIsolatedSql({
+        schemaSql: question.sqlSchema ?? '',
+        seedSql:
+          testCase.input.trim().length > 0
+            ? testCase.input
+            : (question.sqlSampleData ?? ''),
+        candidateSql: submission.code,
+      });
+
+      if (outcome.run.status !== 'accepted' || outcome.table === null) {
+        return {
+          position: testCase.position,
+          status: 'runtime_error' as const,
+          runtimeMs: outcome.run.timeMs,
+          memoryKb: null,
+        };
+      }
+
+      const matched = compareSqlResults(outcome.table, testCase.expectedOutput);
+      return {
+        position: testCase.position,
+        status: matched ? ('passed' as const) : ('wrong_answer' as const),
+        runtimeMs: outcome.run.timeMs,
+        memoryKb: null,
+      };
+    });
+
+    const passedCount = cases.filter((c) => c.status === 'passed').length;
+    const failedCount = cases.length - passedCount;
+    const hasError = cases.some((c) => c.status === 'runtime_error');
+    const verdict =
+      passedCount === cases.length
+        ? ('passed' as const)
+        : hasError
+          ? ('runtime_error' as const)
+          : ('failed' as const);
+
+    return repository.saveIfAbsent({
+      submissionId: submission.id,
+      createdAt: now,
+      outcome: {
+        status: 'completed',
+        verdict,
+        passedCount,
+        failedCount,
+        totalCount: cases.length,
+        message:
+          verdict === 'passed'
+            ? 'Every hidden SQL test passed.'
+            : verdict === 'runtime_error'
+              ? 'SQL execution stopped with an error.'
+              : 'The query result did not match every hidden test.',
+        cases,
+      },
+    });
   }
 
   const config = readJudge0Config(input.env ?? process.env);

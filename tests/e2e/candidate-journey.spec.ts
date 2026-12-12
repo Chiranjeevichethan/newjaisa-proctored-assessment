@@ -122,6 +122,12 @@ test('candidate starts, autosaves, resumes after refresh and submits', async ({
   createdSessionIds.push(sessionId);
 
   await expect(page.getByTestId('remaining-time')).toHaveText(/^1[45]:\d{2}$/);
+  await expect(page.getByTestId('assessment-started-time')).toHaveText(
+    /^\d{2}:\d{2} IST$/
+  );
+  await expect(page.getByTestId('assessment-ends-time')).toHaveText(
+    /^\d{2}:\d{2} IST$/
+  );
   await expect(page.getByTestId('save-status')).toHaveText('Autosave on');
 
   await page.locator('.cm-content').click();

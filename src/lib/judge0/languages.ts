@@ -19,6 +19,7 @@ export const DEFAULT_JUDGE0_LANGUAGE_IDS: Record<
   java: 62,
   javascript: 63,
   python: 71,
+  sql: 82,
 };
 
 function isSupportedLanguage(value: string): value is SubmissionLanguage {

@@ -11,6 +11,8 @@ import {
   readJudge0Config,
 } from '@/lib/judge0/client';
 import { getJudge0LanguageId } from '@/lib/judge0/languages';
+import { evaluatePublicExamples } from '@/lib/evaluation/public-tests';
+import { executeIsolatedSql } from '@/lib/sql/executor';
 import { authenticateSessionRequest } from '@/lib/server/api-auth';
 import {
   invalidJsonResponse,
@@ -130,6 +132,31 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  if (language === 'sql') {
+    const sqlOutcome = executeIsolatedSql({
+      schemaSql: question?.sqlSchema ?? '',
+      seedSql:
+        stdin.trim().length > 0
+          ? stdin
+          : (question?.sqlSampleData ?? question?.examples[0]?.input ?? ''),
+      candidateSql: code,
+    });
+
+    const publicEval = await evaluatePublicExamples({
+      examples: question?.examples ?? [],
+      language,
+      sourceCode: code,
+      question: question
+        ? { sqlSchema: question.sqlSchema, sqlSampleData: question.sqlSampleData }
+        : null,
+    });
+
+    return jsonResponse(
+      { result: sqlOutcome.run, publicTests: publicEval.summary, serverTime },
+      200
+    );
+  }
+
   const config = readJudge0Config();
 
   if (config === null) {
@@ -144,14 +171,34 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const result = await createJudge0Client(config).run({
-      sourceCode: code,
+    const client = createJudge0Client(config);
+    const examples = question?.examples ?? [];
+    const publicEval = await evaluatePublicExamples({
+      examples,
       language,
-      languageId: getJudge0LanguageId(language),
-      stdin,
+      sourceCode: code,
+      question: question
+        ? { sqlSchema: question.sqlSchema, sqlSampleData: question.sqlSampleData }
+        : null,
+      judge0: client,
     });
 
-    return jsonResponse({ result, serverTime }, 200);
+    const matchesFirstExample =
+      examples.length > 0 && stdin === examples[0]!.input;
+    const result =
+      matchesFirstExample && publicEval.firstRun !== null
+        ? publicEval.firstRun
+        : await client.run({
+            sourceCode: code,
+            language,
+            languageId: getJudge0LanguageId(language),
+            stdin,
+          });
+
+    return jsonResponse(
+      { result, publicTests: publicEval.summary, serverTime },
+      200
+    );
   } catch (error) {
     // Never log code or credentials.
     console.error(

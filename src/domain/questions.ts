@@ -28,6 +28,11 @@ export interface QuestionVersionContent {
   readonly title: string;
   readonly description: string;
   readonly difficulty: QuestionDifficulty;
+  readonly topic?: string;
+  readonly inputFormat?: string;
+  readonly outputFormat?: string;
+  readonly sqlSchema?: string;
+  readonly sqlSampleData?: string;
   readonly constraints: readonly string[];
   readonly timeLimitSeconds: number;
   readonly languages: readonly SubmissionLanguage[];
@@ -54,6 +59,7 @@ export interface QuestionSummary {
   readonly versionNumber: number;
   readonly title: string;
   readonly difficulty: QuestionDifficulty;
+  readonly topic?: string;
   readonly languages: readonly SubmissionLanguage[];
   readonly exampleCount: number;
   readonly hiddenTestCount: number;

@@ -8,15 +8,16 @@ import {
 } from '../assessment/languages';
 
 describe('language configurations', () => {
-  it('supports the five required languages', () => {
+  it('supports the six required languages including sql', () => {
     expect(PROGRAMMING_LANGUAGES).toEqual([
       'javascript',
       'python',
       'java',
       'c',
       'cpp',
+      'sql',
     ]);
-    expect(LANGUAGE_OPTIONS).toHaveLength(5);
+    expect(LANGUAGE_OPTIONS).toHaveLength(6);
   });
 
   it('has a label, file name and starter for every language', () => {

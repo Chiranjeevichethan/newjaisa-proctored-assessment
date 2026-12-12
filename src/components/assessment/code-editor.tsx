@@ -16,6 +16,7 @@ import { cpp } from '@codemirror/lang-cpp';
 import { java } from '@codemirror/lang-java';
 import { javascript } from '@codemirror/lang-javascript';
 import { python } from '@codemirror/lang-python';
+import { sql, SQLite } from '@codemirror/lang-sql';
 import { bracketMatching, indentOnInput } from '@codemirror/language';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState } from '@codemirror/state';
@@ -43,6 +44,8 @@ function getLanguageExtension(language: SubmissionLanguage): Extension {
     case 'c':
     case 'cpp':
       return cpp();
+    case 'sql':
+      return sql({ dialect: SQLite });
     case 'javascript':
       return javascript();
   }

@@ -99,3 +99,48 @@ export async function PUT(
     );
   }
 }
+
+/**
+ * Deletes an unassigned question and all its versions/test cases. Questions
+ * already assigned to candidate sessions cannot be deleted (unpublish instead).
+ */
+export async function DELETE(
+  request: Request,
+  context: RouteContext
+): Promise<Response> {
+  const failure = requireReviewer(request);
+
+  if (failure !== null) {
+    return failure;
+  }
+
+  const { questionId } = await context.params;
+
+  try {
+    const result = createQuestionRepository(db).delete(questionId);
+
+    if (!result.deleted) {
+      if (result.reason === 'not_found') {
+        return notFoundResponse();
+      }
+
+      return jsonResponse(
+        {
+          error: 'question_assigned',
+          message:
+            'This question is assigned to existing candidate sessions and cannot be deleted. Unpublish it instead.',
+        },
+        409
+      );
+    }
+
+    return jsonResponse({ deletedId: questionId }, 200);
+  } catch (error) {
+    console.error('Failed to delete a question', error);
+
+    return jsonResponse(
+      { error: 'internal_error', message: 'The question could not be deleted.' },
+      500
+    );
+  }
+}

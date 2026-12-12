@@ -21,6 +21,7 @@ import {
   countTabDepartures,
   toProctoringPolicyView,
 } from '@/lib/proctoring/tab-policy';
+import { formatIstShortTime } from '@/lib/format-ist';
 import { verifyCandidateToken } from '@/lib/server/candidate-token';
 import { CANDIDATE_TOKEN_COOKIE } from '@/lib/server/session-cookie';
 
@@ -31,21 +32,6 @@ export const metadata: Metadata = {
 
 interface AssessmentPageProps {
   readonly params: Promise<{ sessionId: string }>;
-}
-
-function formatUtcTime(isoTime: string): string {
-  const parsed = new Date(isoTime);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return isoTime;
-  }
-
-  return `${new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'UTC',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(parsed)} UTC`;
 }
 
 function PageShell({ children }: { readonly children: ReactNode }) {
@@ -194,14 +180,20 @@ async function AssessmentContent({ params }: AssessmentPageProps) {
         <dl className="flex gap-6 text-xs text-slate-500">
           <div>
             <dt className="font-medium uppercase tracking-wide">Started</dt>
-            <dd className="mt-0.5 font-mono text-slate-700">
-              {formatUtcTime(session.startedAt)}
+            <dd
+              data-testid="assessment-started-time"
+              className="mt-0.5 font-mono text-slate-700"
+            >
+              {formatIstShortTime(session.startedAt)}
             </dd>
           </div>
           <div>
             <dt className="font-medium uppercase tracking-wide">Ends</dt>
-            <dd className="mt-0.5 font-mono text-slate-700">
-              {formatUtcTime(session.expiresAt)}
+            <dd
+              data-testid="assessment-ends-time"
+              className="mt-0.5 font-mono text-slate-700"
+            >
+              {formatIstShortTime(session.expiresAt)}
             </dd>
           </div>
         </dl>

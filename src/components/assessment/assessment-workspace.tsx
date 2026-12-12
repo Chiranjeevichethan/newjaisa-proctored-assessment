@@ -5,7 +5,10 @@ import {
   ASSESSMENT_DURATION_MS,
   SNAPSHOT_INTERVAL_MS,
 } from '@/domain/constants';
-import type { CandidateQuestion } from '@/domain/questions';
+import type {
+  CandidateQuestion,
+  EvaluationCaseStatus,
+} from '@/domain/questions';
 import type { SubmissionLanguage } from '@/domain/types';
 import {
   formatCountdown,
@@ -23,12 +26,15 @@ import {
   saveDraft,
   submitAssessment,
   uploadProctoringEvidence,
+  type CandidateSubmissionEvaluation,
   type RunCodeResult,
   type ServerSubmissionReason,
   type SubmissionReason,
 } from '@/lib/assessment/candidate-api';
+import type { PublicTestSummary } from '@/lib/evaluation/public-tests';
 import { useProctoringMedia } from '@/components/proctoring/proctoring-media-provider';
 import { useAiProctoring } from '@/components/proctoring/use-ai-proctoring';
+import { formatIstTime } from '@/lib/format-ist';
 import type { ProctoringPolicyView } from '@/lib/proctoring/tab-policy';
 import { CodeEditor } from './code-editor';
 
@@ -91,22 +97,6 @@ function getTimerTone(remainingMs: number) {
   return TIMER_TONES.calm;
 }
 
-function formatClock(isoTime: string): string {
-  const parsed = new Date(isoTime);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return isoTime;
-  }
-
-  return `${new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'UTC',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).format(parsed)} UTC`;
-}
-
 function describeSaveState(
   state: SaveState,
   lastSavedAt: string | null
@@ -116,7 +106,7 @@ function describeSaveState(
       return { label: 'Saving…', className: 'text-slate-300' };
     case 'saved':
       return {
-        label: lastSavedAt ? `Saved ${formatClock(lastSavedAt)}` : 'Saved',
+        label: lastSavedAt ? `Saved ${formatIstTime(lastSavedAt)}` : 'Saved',
         className: 'text-emerald-400',
       };
     case 'dirty':
@@ -157,11 +147,17 @@ export function AssessmentWorkspace({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [stdin, setStdin] = useState(question.examples[0]?.input ?? '');
+  const [stdin, setStdin] = useState(
+    initialLanguage === 'sql'
+      ? (question.sqlSampleData ?? '')
+      : (question.examples[0]?.input ?? '')
+  );
   const [runResult, setRunResult] = useState<RunCodeResult | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [runErrorCode, setRunErrorCode] = useState<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
+  const [submissionEvaluation, setSubmissionEvaluation] =
+    useState<CandidateSubmissionEvaluation | null>(null);
   const isRunningRef = useRef(false);
 
   const {
@@ -423,6 +419,20 @@ export function AssessmentWorkspace({
 
       languageRef.current = nextLanguage;
       setLanguage(nextLanguage);
+      setRunResult(null);
+      setRunError(null);
+      setRunErrorCode(null);
+      setStdin((current) => {
+        const defaultExampleInput = question.examples[0]?.input ?? '';
+        const defaultSqlSample = question.sqlSampleData ?? '';
+        if (nextLanguage === 'sql' && current === defaultExampleInput) {
+          return defaultSqlSample;
+        }
+        if (nextLanguage !== 'sql' && current === defaultSqlSample) {
+          return defaultExampleInput;
+        }
+        return current;
+      });
       setSaveState((current) => (current === 'saving' ? current : 'dirty'));
 
       if (replacement !== null) {
@@ -430,7 +440,7 @@ export function AssessmentWorkspace({
         setCode(replacement);
       }
     },
-    [question.starterCode]
+    [question.starterCode, question.examples, question.sqlSampleData]
   );
 
   /* ------------------------------ timer ---------------------------------- */
@@ -708,6 +718,9 @@ export function AssessmentWorkspace({
         setStatus('submitted');
         setSubmittedAt(outcome.submittedAt);
         setSubmittedReason(reason);
+        if (outcome.ok) {
+          setSubmissionEvaluation(outcome.evaluation);
+        }
         setShowConfirm(false);
         return;
       }
@@ -780,17 +793,87 @@ export function AssessmentWorkspace({
             };
 
     return (
-      <ResultPanel
-        testId="submitted-panel"
-        tone={submittedContent.tone}
-        title={submittedContent.title}
-        message={submittedContent.message}
-        detail={
-          submittedAt === null
-            ? null
-            : `Submitted at ${formatClock(submittedAt)}`
-        }
-      />
+      <div className="space-y-6">
+        <ResultPanel
+          testId="submitted-panel"
+          tone={submittedContent.tone}
+          title={submittedContent.title}
+          message={submittedContent.message}
+          detail={
+            submittedAt === null
+              ? null
+              : `Submitted at ${formatIstTime(submittedAt)}`
+          }
+        />
+        {submissionEvaluation === null ? null : (
+          <div
+            data-testid="submit-evaluation-panel"
+            className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-semibold">Evaluation summary</h3>
+                <p className="text-xs text-slate-500">
+                  Public and hidden test-case results
+                </p>
+              </div>
+              <span
+                data-testid="submit-tests-summary"
+                className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-800"
+              >
+                Passed: {submissionEvaluation.passedCount} · Failed:{' '}
+                {submissionEvaluation.failedCount} · Total:{' '}
+                {submissionEvaluation.totalCount}
+              </span>
+            </div>
+
+            {submissionEvaluation.publicTests.totalCount > 0 ? (
+              <PublicTestCasesView
+                summary={submissionEvaluation.publicTests}
+                variant="light"
+                testIdPrefix="submit-public"
+              />
+            ) : null}
+
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">
+                  Hidden test cases
+                </p>
+                <span
+                  data-testid="submit-hidden-summary"
+                  className="text-xs font-semibold text-slate-700"
+                >
+                  {submissionEvaluation.hiddenTests.passedCount} /{' '}
+                  {submissionEvaluation.hiddenTests.totalCount} passed
+                </span>
+              </div>
+              {submissionEvaluation.hiddenTests.message ? (
+                <p className="text-xs text-slate-600">
+                  {submissionEvaluation.hiddenTests.message}
+                </p>
+              ) : null}
+              {submissionEvaluation.hiddenTests.cases.length > 0 ? (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {submissionEvaluation.hiddenTests.cases.map((entry) => (
+                    <span
+                      key={entry.position}
+                      data-testid={`submit-hidden-case-${entry.position}`}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                        entry.status === 'passed'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      Hidden #{entry.position}: {CASE_STATUS_LABELS[entry.status]}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -1064,10 +1147,59 @@ export function AssessmentWorkspace({
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium capitalize text-slate-600">
               {question.difficulty}
             </span>
+            {question.topic ? (
+              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-medium text-indigo-700">
+                {question.topic}
+              </span>
+            ) : null}
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-600">
               {Math.round(question.timeLimitSeconds / 60)} minute limit
             </span>
           </div>
+
+          {question.inputFormat ? (
+            <div className="mt-5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Input format
+              </h3>
+              <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600">
+                {question.inputFormat}
+              </p>
+            </div>
+          ) : null}
+
+          {question.outputFormat ? (
+            <div className="mt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Output format
+              </h3>
+              <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600">
+                {question.outputFormat}
+              </p>
+            </div>
+          ) : null}
+
+          {question.sqlSchema ? (
+            <div className="mt-5" data-testid="candidate-sql-schema">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Database schema
+              </h3>
+              <pre className="mt-1.5 overflow-x-auto rounded-lg bg-slate-900 px-3 py-2 font-mono text-xs leading-5 text-slate-100">
+                {question.sqlSchema}
+              </pre>
+            </div>
+          ) : null}
+
+          {question.sqlSampleData ? (
+            <div className="mt-4" data-testid="candidate-sql-sample-data">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Sample dataset
+              </h3>
+              <pre className="mt-1.5 overflow-x-auto rounded-lg bg-slate-900 px-3 py-2 font-mono text-xs leading-5 text-slate-100">
+                {question.sqlSampleData}
+              </pre>
+            </div>
+          ) : null}
 
           <h3 className="mt-6 text-xs font-semibold uppercase tracking-wide text-slate-500">
             Requirements
@@ -1171,11 +1303,12 @@ export function AssessmentWorkspace({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-slate-100">
-                  Run code
+                  {language === 'sql' ? 'Run SQL query' : 'Run code'}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Runs on the server code provider with the input below. Only
-                  sample runs are visible; hidden tests are never shown.
+                  {language === 'sql'
+                    ? 'Runs your SQL query against an isolated in-memory sample database. Hidden test datasets are never shown.'
+                    : 'Runs on the server code provider with the input below. Only sample runs are visible; hidden tests are never shown.'}
                 </p>
               </div>
               <button
@@ -1194,7 +1327,9 @@ export function AssessmentWorkspace({
                 htmlFor="run-stdin"
                 className="text-xs font-medium text-slate-300"
               >
-                Standard input (from the sample)
+                {language === 'sql'
+                  ? 'Optional custom seed SQL (leave blank to use sample dataset)'
+                  : 'Standard input (from the sample)'}
               </label>
               <textarea
                 id="run-stdin"
@@ -1263,9 +1398,18 @@ export function AssessmentWorkspace({
                     className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-xs"
                   >
                     {runResult.stdout.trim().length === 0
-                      ? '(no output)'
+                      ? '(no stdout produced)'
                       : runResult.stdout}
                   </pre>
+                  {runResult.status === 'accepted' &&
+                  runResult.stdout.trim().length === 0 &&
+                  (!runResult.publicTests ||
+                    runResult.publicTests.totalCount === 0) ? (
+                    <p className="mt-1 text-[11px] text-amber-300">
+                      Execution finished with no stdout output. Print or SELECT a
+                      result to verify your code.
+                    </p>
+                  ) : null}
                 </div>
                 {runResult.stderr.trim().length > 0 ? (
                   <div>
@@ -1292,6 +1436,14 @@ export function AssessmentWorkspace({
                       {runResult.compileOutput}
                     </pre>
                   </div>
+                ) : null}
+                {runResult.publicTests &&
+                runResult.publicTests.totalCount > 0 ? (
+                  <PublicTestCasesView
+                    summary={runResult.publicTests}
+                    variant="dark"
+                    testIdPrefix="run"
+                  />
                 ) : null}
               </div>
             ) : null}
@@ -1370,6 +1522,142 @@ export function AssessmentWorkspace({
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+const CASE_STATUS_LABELS: Record<EvaluationCaseStatus, string> = {
+  passed: 'Passed',
+  wrong_answer: 'Wrong answer',
+  compile_error: 'Compile error',
+  runtime_error: 'Runtime error',
+  timeout: 'Timed out',
+  provider_error: 'Provider error',
+  skipped: 'Skipped',
+};
+
+function PublicTestCasesView({
+  summary,
+  variant,
+  testIdPrefix,
+}: {
+  readonly summary: PublicTestSummary;
+  readonly variant: 'dark' | 'light';
+  readonly testIdPrefix: string;
+}) {
+  const isDark = variant === 'dark';
+
+  return (
+    <div
+      data-testid={`${testIdPrefix}-public-tests`}
+      className={`space-y-2 border-t pt-3 ${
+        isDark ? 'border-slate-800' : 'border-slate-200'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p
+          className={`text-[11px] font-semibold uppercase tracking-wide ${
+            isDark ? 'text-slate-400' : 'text-slate-600'
+          }`}
+        >
+          Public test cases
+        </p>
+        <span
+          data-testid={`${testIdPrefix}-tests-summary`}
+          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+            summary.failedCount === 0
+              ? isDark
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : 'bg-emerald-100 text-emerald-800'
+              : isDark
+                ? 'bg-amber-500/20 text-amber-300'
+                : 'bg-amber-100 text-amber-800'
+          }`}
+        >
+          Passed: {summary.passedCount} · Failed: {summary.failedCount} · Total:{' '}
+          {summary.totalCount}
+        </span>
+      </div>
+
+      <div className="space-y-2">
+        {summary.cases.map((entry) => (
+          <div
+            key={entry.position}
+            data-testid={`${testIdPrefix}-test-case-${entry.position}`}
+            className={`space-y-1.5 rounded-lg border p-2.5 text-xs ${
+              isDark
+                ? 'border-slate-800 bg-slate-950/60 text-slate-200'
+                : 'border-slate-200 bg-slate-50 text-slate-800'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold">
+                Sample test #{entry.position}
+              </span>
+              <span
+                className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                  entry.status === 'passed'
+                    ? isDark
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-emerald-100 text-emerald-800'
+                    : isDark
+                      ? 'bg-red-500/20 text-red-300'
+                      : 'bg-red-100 text-red-800'
+                }`}
+              >
+                {CASE_STATUS_LABELS[entry.status]}
+              </span>
+            </div>
+
+            {entry.message ? (
+              <p className={isDark ? 'text-amber-300' : 'text-amber-700'}>
+                {entry.message}
+              </p>
+            ) : null}
+
+            <div className="grid gap-2 sm:grid-cols-3">
+              <div>
+                <p
+                  className={`text-[10px] uppercase ${
+                    isDark ? 'text-slate-500' : 'text-slate-500'
+                  }`}
+                >
+                  Input
+                </p>
+                <pre className="mt-0.5 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[11px]">
+                  {entry.input.trim().length === 0 ? '(empty)' : entry.input}
+                </pre>
+              </div>
+              <div>
+                <p
+                  className={`text-[10px] uppercase ${
+                    isDark ? 'text-slate-500' : 'text-slate-500'
+                  }`}
+                >
+                  Expected
+                </p>
+                <pre className="mt-0.5 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[11px]">
+                  {entry.expectedOutput}
+                </pre>
+              </div>
+              <div>
+                <p
+                  className={`text-[10px] uppercase ${
+                    isDark ? 'text-slate-500' : 'text-slate-500'
+                  }`}
+                >
+                  Actual output
+                </p>
+                <pre className="mt-0.5 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[11px]">
+                  {entry.actualOutput.trim().length === 0
+                    ? '(no stdout produced)'
+                    : entry.actualOutput}
+                </pre>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

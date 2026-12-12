@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '@/db';
+import { createQuestionRepository } from '@/db/repositories/question-repository';
 import { createSessionRepository } from '@/db/repositories/session-repository';
 import {
   createSubmissionRepository,
@@ -13,6 +14,7 @@ import {
 } from '@/lib/assessment/languages';
 import { decideSubmission } from '@/lib/assessment/submission-policy';
 import { evaluateStoredSubmission } from '@/lib/evaluation/evaluate-submission';
+import { evaluatePublicExamples } from '@/lib/evaluation/public-tests';
 import { authenticateSessionRequest } from '@/lib/server/api-auth';
 import {
   invalidJsonResponse,
@@ -118,8 +120,47 @@ export async function POST(request: Request): Promise<Response> {
 
     // Evaluation is separate from the submission and never changes its code.
     // A failure here must not turn a saved submission into an error.
+    let evaluationSummary: Record<string, unknown> | null = null;
     try {
-      await evaluateStoredSubmission({ database: db, submission });
+      const hiddenEval = await evaluateStoredSubmission({
+        database: db,
+        submission,
+      });
+
+      const question =
+        createQuestionRepository(db).findQuestionForSession(sessionId);
+
+      const publicEval =
+        question !== null && question.languages.includes(language)
+          ? (
+              await evaluatePublicExamples({
+                examples: question.examples,
+                language,
+                sourceCode: code,
+                question: {
+                  sqlSchema: question.sqlSchema,
+                  sqlSampleData: question.sqlSampleData,
+                },
+              })
+            ).summary
+          : { passedCount: 0, failedCount: 0, totalCount: 0, cases: [] };
+
+      evaluationSummary = {
+        passedCount: publicEval.passedCount + hiddenEval.passedCount,
+        failedCount: publicEval.failedCount + hiddenEval.failedCount,
+        totalCount: publicEval.totalCount + hiddenEval.totalCount,
+        publicTests: publicEval,
+        hiddenTests: {
+          status: hiddenEval.status,
+          verdict: hiddenEval.verdict,
+          passedCount: hiddenEval.passedCount,
+          failedCount: hiddenEval.failedCount,
+          totalCount: hiddenEval.totalCount,
+          message: hiddenEval.message,
+          // Safe status-only metadata; never includes hidden inputs or expected outputs.
+          cases: hiddenEval.cases,
+        },
+      };
     } catch (error) {
       console.error(
         'Submission evaluation failed',
@@ -133,6 +174,7 @@ export async function POST(request: Request): Promise<Response> {
         status: SESSION_STATUS.SUBMITTED,
         submittedAt: submission.submittedAt,
         language: submission.language,
+        evaluation: evaluationSummary,
         serverTime,
       },
       201

@@ -1,7 +1,8 @@
 
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_PROCTORING_POLICY } from '@/domain/constants';
+import { DEFAULT_PROCTORING_POLICY, PROGRAMMING_LANGUAGES } from '@/domain/constants';
+import { LANGUAGE_CONFIGS } from '@/lib/assessment/languages';
 import {
   DEFAULT_QUESTION_ID,
   DEFAULT_QUESTION_INPUT,
@@ -44,8 +45,24 @@ function addMissingColumns(
   }
 }
 
+const QUESTION_VERSION_COLUMNS_TO_MIGRATE = [
+  { name: 'topic', definition: "TEXT NOT NULL DEFAULT ''" },
+  { name: 'input_format', definition: "TEXT NOT NULL DEFAULT ''" },
+  { name: 'output_format', definition: "TEXT NOT NULL DEFAULT ''" },
+  { name: 'sql_schema', definition: "TEXT NOT NULL DEFAULT ''" },
+  { name: 'sql_sample_data', definition: "TEXT NOT NULL DEFAULT ''" },
+] as const;
+
 function migrateSessionsTable(database: Database.Database) {
   addMissingColumns(database, 'sessions', SESSION_COLUMNS_TO_MIGRATE);
+}
+
+function migrateQuestionVersionsTable(database: Database.Database) {
+  addMissingColumns(
+    database,
+    'question_versions',
+    QUESTION_VERSION_COLUMNS_TO_MIGRATE
+  );
 }
 
 /**
@@ -304,6 +321,93 @@ function seedDefaultQuestion(database: Database.Database) {
   })();
 }
 
+/**
+ * A question seeded before a language was added keeps the old language list.
+ * For the shipped default question only, add any missing supported
+ * languages by creating a new version. The old version stays unchanged, so
+ * sessions assigned to it keep their original languages.
+ */
+function ensureDefaultQuestionHasAllLanguages(database: Database.Database) {
+  const question = database
+    .prepare(
+      "SELECT id, current_version_id FROM questions WHERE id = 'question-default'"
+    )
+    .get() as { id: string; current_version_id: string } | undefined;
+
+  if (question === undefined) {
+    return;
+  }
+
+  const version = database.prepare('SELECT * FROM question_versions WHERE id = ?').get(question.current_version_id) as Record<string, unknown> | undefined;
+
+  if (version === undefined) {
+    return;
+  }
+
+  let languages: string[] = [];
+
+  try {
+    const parsed = JSON.parse(String(version.languages ?? '[]')) as unknown;
+    languages = Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    languages = [];
+  }
+
+  const missing = PROGRAMMING_LANGUAGES.filter((language) => !languages.includes(language));
+
+  if (missing.length === 0) {
+    return;
+  }
+
+  const allLanguages = [...languages, ...missing];
+  let starterCode: Record<string, string> = {};
+
+  try {
+    const parsed = JSON.parse(String(version.starter_code ?? '{}')) as unknown;
+    starterCode = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
+  } catch {
+    starterCode = {};
+  }
+
+  for (const language of missing) {
+    starterCode[language] = LANGUAGE_CONFIGS[language].starterCode;
+  }
+
+  const versionCount = (database.prepare('SELECT COUNT(*) AS total FROM question_versions WHERE question_id = ?').get(question.id) as { total: number }).total;
+  const now = new Date().toISOString();
+  const newVersionId = randomUUID();
+
+  database.transaction(() => {
+    database.prepare(`INSERT INTO question_versions (id, question_id, version_number, title, description, difficulty, topic, input_format, output_format, sql_schema, sql_sample_data, constraints, time_limit_seconds, languages, starter_code, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      newVersionId,
+      question.id,
+      versionCount + 1,
+      version.title,
+      version.description,
+      version.difficulty,
+      version.topic ?? '',
+      version.input_format ?? '',
+      version.output_format ?? '',
+      version.sql_schema ?? '',
+      version.sql_sample_data ?? '',
+      version.constraints,
+      version.time_limit_seconds,
+      JSON.stringify(allLanguages),
+      JSON.stringify(starterCode),
+      now,
+    );
+    const examples = database.prepare('SELECT position, input, output FROM question_examples WHERE version_id = ?').all(question.current_version_id) as Array<{ position: number; input: string; output: string }>;
+    for (const example of examples) {
+      database.prepare('INSERT INTO question_examples (id, version_id, position, input, output) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), newVersionId, example.position, example.input, example.output);
+    }
+    const testCases = database.prepare('SELECT position, input, expected_output FROM question_test_cases WHERE version_id = ?').all(question.current_version_id) as Array<{ position: number; input: string; expected_output: string }>;
+    for (const testCase of testCases) {
+      database.prepare('INSERT INTO question_test_cases (id, version_id, position, input, expected_output) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), newVersionId, testCase.position, testCase.input, testCase.expected_output);
+    }
+    database.prepare('UPDATE questions SET current_version_id = ?, updated_at = ? WHERE id = ?').run(newVersionId, now, question.id);
+  })();
+}
+
 export function initializeDatabase(database: Database.Database) {
   database.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
@@ -371,8 +475,10 @@ export function initializeDatabase(database: Database.Database) {
     });
 
   database.exec(CREATE_QUESTION_TABLES_SQL);
+  migrateQuestionVersionsTable(database);
   database.exec(CREATE_PROCTORING_EVIDENCE_SQL);
   seedDefaultQuestion(database);
+  ensureDefaultQuestionHasAllLanguages(database);
 
   database.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_token_hash

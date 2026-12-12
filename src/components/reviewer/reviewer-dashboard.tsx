@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import {
-  formatUtcCompact,
-  formatUtcDateTime,
+  formatIstCompact,
+  formatIstDateTime,
   shortenSessionId,
 } from '@/lib/reviewer/format';
 import {
@@ -181,7 +181,7 @@ export function ReviewerDashboard({
 
         <div className="flex items-center gap-3">
           <p className="hidden text-xs text-slate-500 sm:block">
-            Updated {formatUtcDateTime(lastUpdated)}
+            Updated {formatIstDateTime(lastUpdated)}
           </p>
           <button
             type="button"
@@ -409,22 +409,22 @@ export function ReviewerDashboard({
                         <StatusBadge status={entry.status} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                        <p title={formatUtcDateTime(entry.startedAt)}>
-                          {formatUtcCompact(entry.startedAt)}
+                        <p title={formatIstDateTime(entry.startedAt)}>
+                          {formatIstCompact(entry.startedAt)}
                         </p>
                         <p
                           className="mt-0.5 text-slate-400"
-                          title={formatUtcDateTime(entry.expiresAt)}
+                          title={formatIstDateTime(entry.expiresAt)}
                         >
-                          {formatUtcCompact(entry.expiresAt)}
+                          {formatIstCompact(entry.expiresAt)}
                         </p>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
                         {entry.submittedAt === null ? (
                           <span className="text-slate-400">—</span>
                         ) : (
-                          <span title={formatUtcDateTime(entry.submittedAt)}>
-                            {formatUtcCompact(entry.submittedAt)}
+                          <span title={formatIstDateTime(entry.submittedAt)}>
+                            {formatIstCompact(entry.submittedAt)}
                           </span>
                         )}
                       </td>
@@ -477,13 +477,13 @@ export function ReviewerDashboard({
                     <div>
                       <dt className="text-slate-500">Started</dt>
                       <dd className="mt-0.5 text-slate-700">
-                        {formatUtcCompact(entry.startedAt)}
+                        {formatIstCompact(entry.startedAt)}
                       </dd>
                     </div>
                     <div>
                       <dt className="text-slate-500">Expires</dt>
                       <dd className="mt-0.5 text-slate-700">
-                        {formatUtcCompact(entry.expiresAt)}
+                        {formatIstCompact(entry.expiresAt)}
                       </dd>
                     </div>
                     <div>
@@ -491,7 +491,7 @@ export function ReviewerDashboard({
                       <dd className="mt-0.5 text-slate-700">
                         {entry.submittedAt === null
                           ? '—'
-                          : formatUtcCompact(entry.submittedAt)}
+                          : formatIstCompact(entry.submittedAt)}
                       </dd>
                     </div>
                     <div>

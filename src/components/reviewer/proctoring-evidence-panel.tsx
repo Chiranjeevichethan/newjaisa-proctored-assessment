@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { SessionStatus } from '@/domain/types';
 import {
+  formatIstDateTime,
+  formatIstTime,
   formatOffsetSeconds,
-  formatUtcDateTime,
-  formatUtcTime,
 } from '@/lib/reviewer/format';
 import type {
   ProctoringEvidenceItem,
@@ -377,7 +377,7 @@ export function ProctoringEvidencePanel({
                     {item.isAlert ? 'Possible alert' : 'Proctoring event'}
                   </span>
                   <span className="font-mono text-xs text-slate-600">
-                    {formatUtcTime(item.timestamp)}
+                    {formatIstTime(item.timestamp)}
                   </span>
                   {item.secondsFromStart === null ? null : (
                     <span className="font-mono text-[11px] text-slate-400">
@@ -412,7 +412,7 @@ export function ProctoringEvidencePanel({
                     <div>
                       <dt className="inline font-medium">Retained until: </dt>
                       <dd className="inline font-mono text-slate-700">
-                        {formatUtcDateTime(item.expiresAt)}
+                        {formatIstDateTime(item.expiresAt)}
                       </dd>
                     </div>
                   ) : null}
@@ -456,7 +456,7 @@ export function ProctoringEvidencePanel({
                       {/* eslint-disable-next-line @next/next/no-img-element -- Authenticated private API endpoint requires direct cookie request */}
                       <img
                         src={`/api/reviewer/evidence/${encodeURIComponent(item.evidenceId)}`}
-                        alt={`Snapshot for ${item.label} at ${formatUtcTime(item.timestamp)}`}
+                        alt={`Snapshot for ${item.label} at ${formatIstTime(item.timestamp)}`}
                         onError={() =>
                           setFailedImageIds((prev) => ({
                             ...prev,
@@ -513,7 +513,7 @@ export function ProctoringEvidencePanel({
                   {expandedItem.label}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  {formatUtcDateTime(expandedItem.timestamp)} · Confidence:{' '}
+                  {formatIstDateTime(expandedItem.timestamp)} · Confidence:{' '}
                   {formatConfidence(expandedItem.confidence)}
                   {expandedItem.faceCount === null
                     ? ''

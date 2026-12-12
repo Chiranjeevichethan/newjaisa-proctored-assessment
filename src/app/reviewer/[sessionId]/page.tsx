@@ -21,7 +21,7 @@ import { getEffectiveStatus } from '@/domain/session';
 import type { SubmissionReason } from '@/domain/types';
 import {
   formatDuration,
-  formatUtcDateTime,
+  formatIstDateTime,
 } from '@/lib/reviewer/format';
 import {
   toProctoringPolicyView,
@@ -174,7 +174,7 @@ async function ReviewerSessionContent({
                 Started
               </dt>
               <dd className="mt-0.5 font-mono text-slate-700">
-                {formatUtcDateTime(session.startedAt)}
+                {formatIstDateTime(session.startedAt)}
               </dd>
             </div>
             <div>
@@ -182,7 +182,7 @@ async function ReviewerSessionContent({
                 Expired / ends
               </dt>
               <dd className="mt-0.5 font-mono text-slate-700">
-                {formatUtcDateTime(session.expiresAt)}
+                {formatIstDateTime(session.expiresAt)}
               </dd>
             </div>
             <div>
@@ -192,7 +192,7 @@ async function ReviewerSessionContent({
               <dd className="mt-0.5 font-mono text-slate-700">
                 {submission === null
                   ? 'Not submitted'
-                  : formatUtcDateTime(submission.submittedAt)}
+                  : formatIstDateTime(submission.submittedAt)}
               </dd>
             </div>
             <div>
@@ -288,7 +288,7 @@ async function ReviewerSessionContent({
               </h2>
               <p className="mt-1 text-xs leading-5 text-slate-500">
                 Stored events in time order, plus the submission record.
-                Snapshots hold the code length only. Times are UTC.
+                Snapshots hold the code length only. Times are IST.
               </p>
             </div>
             <ActivityTimeline entries={timeline} />

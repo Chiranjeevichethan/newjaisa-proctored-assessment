@@ -7,6 +7,10 @@ export const MAX_EXAMPLES = 5;
 export const MAX_HIDDEN_TEST_CASES = 10;
 export const MAX_QUESTION_TITLE_LENGTH = 200;
 export const MAX_QUESTION_DESCRIPTION_LENGTH = 5_000;
+export const MAX_TOPIC_LENGTH = 100;
+export const MAX_FORMAT_LENGTH = 2_000;
+export const MAX_SQL_SCHEMA_LENGTH = 20_000;
+export const MAX_SQL_SAMPLE_DATA_LENGTH = 20_000;
 export const MAX_CONSTRAINT_LENGTH = 500;
 export const MAX_CONSTRAINTS = 20;
 export const MAX_EXAMPLE_INPUT_LENGTH = 4_000;
@@ -64,6 +68,11 @@ export const questionInputSchema = z
       .min(1, 'Description is required')
       .max(MAX_QUESTION_DESCRIPTION_LENGTH),
     difficulty: z.enum(QUESTION_DIFFICULTIES),
+    topic: z.string().trim().max(MAX_TOPIC_LENGTH).default(''),
+    inputFormat: z.string().trim().max(MAX_FORMAT_LENGTH).default(''),
+    outputFormat: z.string().trim().max(MAX_FORMAT_LENGTH).default(''),
+    sqlSchema: z.string().trim().max(MAX_SQL_SCHEMA_LENGTH).default(''),
+    sqlSampleData: z.string().trim().max(MAX_SQL_SAMPLE_DATA_LENGTH).default(''),
     constraints: z
       .array(z.string().trim().min(1).max(MAX_CONSTRAINT_LENGTH))
       .max(MAX_CONSTRAINTS)
@@ -90,7 +99,18 @@ export const questionInputSchema = z
   })
   .strict();
 
-export type QuestionInput = z.infer<typeof questionInputSchema>;
+type ParsedQuestionInput = z.infer<typeof questionInputSchema>;
+
+export type QuestionInput = Omit<
+  ParsedQuestionInput,
+  'topic' | 'inputFormat' | 'outputFormat' | 'sqlSchema' | 'sqlSampleData'
+> & {
+  topic?: string;
+  inputFormat?: string;
+  outputFormat?: string;
+  sqlSchema?: string;
+  sqlSampleData?: string;
+};
 
 export const publishQuestionSchema = z
   .object({

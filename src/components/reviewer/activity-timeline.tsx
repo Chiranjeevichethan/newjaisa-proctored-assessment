@@ -1,7 +1,7 @@
 import type { ActivityTimelineEntry } from '@/lib/reviewer/types';
 import {
+  formatIstTime,
   formatOffsetSeconds,
-  formatUtcTime,
 } from '@/lib/reviewer/format';
 
 const KIND_STYLES: Record<
@@ -59,7 +59,7 @@ export function ActivityTimeline({
               />
               <div>
                 <p className="font-mono text-xs text-slate-700">
-                  {formatUtcTime(entry.timestamp)}
+                  {formatIstTime(entry.timestamp)}
                 </p>
                 <p className="font-mono text-[11px] text-slate-400">
                   {formatOffsetSeconds(entry.secondsFromStart)} from start

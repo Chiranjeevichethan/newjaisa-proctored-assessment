@@ -1,9 +1,15 @@
 /** Browser helpers for the candidate assessment APIs. */
 
 import type {
+  EvaluationCaseResult,
+  EvaluationStatus,
+  EvaluationVerdict,
+} from '@/domain/questions';
+import type {
   ProctoringEvidenceEventType,
   SubmissionLanguage,
 } from '@/domain/types';
+import type { PublicTestSummary } from '@/lib/evaluation/public-tests';
 
 export type SubmissionReason = 'manual' | 'expired';
 
@@ -34,8 +40,30 @@ export type SaveDraftOutcome =
   | { readonly ok: true; readonly savedAt: string }
   | { readonly ok: false; readonly message: string };
 
+export interface CandidateHiddenEvaluationSummary {
+  readonly status: EvaluationStatus;
+  readonly verdict: EvaluationVerdict | null;
+  readonly passedCount: number;
+  readonly failedCount: number;
+  readonly totalCount: number;
+  readonly message: string | null;
+  readonly cases: readonly EvaluationCaseResult[];
+}
+
+export interface CandidateSubmissionEvaluation {
+  readonly passedCount: number;
+  readonly failedCount: number;
+  readonly totalCount: number;
+  readonly publicTests: PublicTestSummary;
+  readonly hiddenTests: CandidateHiddenEvaluationSummary;
+}
+
 export type SubmitOutcome =
-  | { readonly ok: true; readonly submittedAt: string }
+  | {
+      readonly ok: true;
+      readonly submittedAt: string;
+      readonly evaluation: CandidateSubmissionEvaluation | null;
+    }
   | {
       readonly ok: false;
       readonly code: string;
@@ -57,6 +85,7 @@ export interface RunCodeResult {
   readonly timeMs: number | null;
   readonly memoryKb: number | null;
   readonly message: string | null;
+  readonly publicTests?: PublicTestSummary;
 }
 
 export type RunCodeOutcome =
@@ -224,6 +253,11 @@ export async function runCandidateCode(
 
     const body = await readResponseBody(response);
     const run = readJsonObject(body?.result);
+    const publicTestsRaw = readJsonObject(body?.publicTests);
+    const publicTests =
+      publicTestsRaw !== null && Array.isArray(publicTestsRaw.cases)
+        ? (publicTestsRaw as unknown as PublicTestSummary)
+        : undefined;
 
     if (
       response.ok &&
@@ -242,6 +276,7 @@ export async function runCandidateCode(
           timeMs: typeof run.timeMs === 'number' ? run.timeMs : null,
           memoryKb: typeof run.memoryKb === 'number' ? run.memoryKb : null,
           message: typeof run.message === 'string' ? run.message : null,
+          publicTests,
         },
       };
     }
@@ -357,7 +392,15 @@ export async function submitAssessment(
     const body = await readResponseBody(response);
 
     if (response.ok && typeof body?.submittedAt === 'string') {
-      return { ok: true, submittedAt: body.submittedAt };
+      const evaluationObj = readJsonObject(body?.evaluation);
+      return {
+        ok: true,
+        submittedAt: body.submittedAt,
+        evaluation:
+          evaluationObj !== null
+            ? (evaluationObj as unknown as CandidateSubmissionEvaluation)
+            : null,
+      };
     }
 
     return {

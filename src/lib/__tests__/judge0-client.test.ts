@@ -89,6 +89,7 @@ describe('Judge0 language ids', () => {
       java: 62,
       javascript: 63,
       python: 71,
+      sql: 82,
     });
   });
 

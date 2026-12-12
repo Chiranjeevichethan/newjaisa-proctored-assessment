@@ -1,60 +1,9 @@
-const UTC_DATE_TIME = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC',
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false,
-});
-
-const UTC_TIME = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false,
-});
-
-/** Stable UTC format, so the server and the browser render the same text. */
-export function formatUtcDateTime(isoTime: string): string {
-  const parsed = new Date(isoTime);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return isoTime;
-  }
-
-  return `${UTC_DATE_TIME.format(parsed)} UTC`;
-}
-
-/** Compact UTC date and time, for dense tables. */
-export function formatUtcCompact(isoTime: string): string {
-  const parsed = new Date(isoTime);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return isoTime;
-  }
-
-  return `${new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'UTC',
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(parsed)} UTC`;
-}
-
-export function formatUtcTime(isoTime: string): string {
-  const parsed = new Date(isoTime);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return isoTime;
-  }
-
-  return `${UTC_TIME.format(parsed)} UTC`;
-}
+export {
+  formatIstCompact,
+  formatIstDateTime,
+  formatIstShortTime,
+  formatIstTime,
+} from '@/lib/format-ist';
 
 /** Formats a whole number of seconds as `14m 05s` or `1h 02m`. */
 export function formatDuration(totalSeconds: number): string {

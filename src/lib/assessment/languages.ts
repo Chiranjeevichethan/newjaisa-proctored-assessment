@@ -90,6 +90,15 @@ int summariseSales() {
 }
 `,
   },
+  sql: {
+    label: 'SQL',
+    fileName: 'solution.sql',
+    starterCode: `-- Write a SQL query for the provided schema.
+SELECT *
+FROM sales
+LIMIT 10;
+`,
+  },
 };
 
 export const LANGUAGE_OPTIONS = PROGRAMMING_LANGUAGES.map((value) => ({

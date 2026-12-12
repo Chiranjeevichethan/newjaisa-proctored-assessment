@@ -59,6 +59,7 @@ export const PROGRAMMING_LANGUAGES = [
   'java',
   'c',
   'cpp',
+  'sql',
 ] as const;
 
 export const DEFAULT_PROGRAMMING_LANGUAGE = 'javascript';
