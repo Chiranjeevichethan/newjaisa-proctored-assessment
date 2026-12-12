@@ -7,6 +7,34 @@ A proctored coding assessment platform built with **Next.js App Router**, **Type
 
 ---
 
+## Technology Stack
+
+| Layer | Technology |
+| ----- | ---------- |
+| Framework | Next.js 16 (App Router, Turbopack), React 19, TypeScript |
+| Styling | Tailwind CSS v4 |
+| Code Editor | CodeMirror 6 (`javascript`, `python`, `java`, `c`, `cpp`) |
+| Browser AI Proctoring | `@mediapipe/tasks-vision` (local WASM + `blaze_face_short_range.tflite` + `efficientdet_lite0.tflite`) |
+| Database & Storage | SQLite (`better-sqlite3`) + private local disk storage (`data/evidence/`) |
+| Validation | Zod |
+| Code Execution (Optional) | External Judge0 CE API |
+| Testing & Linting | Vitest, Playwright, ESLint |
+
+---
+
+## Screenshots
+
+### Candidate Onboarding & Mandatory Proctoring Setup
+![Candidate onboarding and proctoring setup](docs/screenshots/onboarding-proctoring.png)
+
+### Timed Assessment Workspace & AI Monitoring
+![Assessment workspace with CodeMirror and proctoring indicators](docs/screenshots/assessment-workspace.png)
+
+### Reviewer Session Detail & AI Proctoring Evidence
+![Reviewer detail page with AI proctoring evidence](docs/screenshots/reviewer-dashboard.png)
+
+---
+
 ## 1. Project Overview & Architecture
 
 ```text

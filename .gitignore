@@ -12,6 +12,14 @@
 
 # testing
 /coverage
+/test-results
+/playwright-report
+
+# local database & private candidate evidence
+/data
+*.db
+*.db-shm
+*.db-wal
 
 # next.js
 /.next/
