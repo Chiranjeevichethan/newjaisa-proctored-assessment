@@ -39,3 +39,19 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local database and private candidate evidence
+/data/*.db
+/data/*.db-shm
+/data/*.db-wal
+/data/evidence/
+
+# Playwright generated files
+/test-results/
+/playwright-report/
+/playwright/.cache/
+
+# Local logs
+*.log
+
+!.env.example
